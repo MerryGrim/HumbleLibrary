@@ -1,90 +1,185 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-style="1">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10151d">
-  <meta name="description" content="Humble Library — a free, unofficial Windows app for your Humble Bundle purchases. Browse bundles, reveal keys and export them to TXT or CSV.">
-  <meta property="og:title" content="Humble Library — your bundles, beautifully organised">
-  <meta property="og:description" content="Your Humble Bundle library on Windows. All your bundles and keys, in one quiet place.">
-  <meta property="og:type" content="website">
-  <title>Humble Library — бандлы и ключи под рукой</title>
-  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css">
-  <script src="./site.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffce35">
+<script>
+(()=>{
+ const requested=new URLSearchParams(location.search).get('look')
+ const fixed=['ribbon','ring','parcel'].indexOf(requested)
+ const style=fixed>=0?fixed:Math.floor(Math.random()*3)
+ document.documentElement.dataset.style=style+1
+ document.documentElement.dataset.shelf=new URLSearchParams(location.search).get('shelf')==='choice'?'choice':'bundles'
+ const link=document.createElement('link')
+ link.rel='preload';link.as='image';link.href=["assets/01-Ribbon.webp","assets/02-Keyring.webp","assets/03-Parcel.webp"][style];link.fetchPriority='high'
+ document.head.appendChild(link)
+ document.querySelector('meta[name="theme-color"]').content=['#ffce35','#06091e','#ed1c2b'][style]
+})()
+</script>
+<title>Humble Library · NYANMA</title>
+<link rel="icon" href="icon.png">
+<meta name="description" content="Бандлы, Humble Choice и ключи в одном окне. Бесплатный неофициальный клиент Humble Bundle для Windows с экспортом в TXT и CSV.">
+<link rel="canonical" href="https://merrygrim.github.io/HumbleLibrary/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Humble Library · NYANMA">
+<meta property="og:description" content="Бандлы, Humble Choice и ключи в одном окне. Бесплатный неофициальный клиент Humble Bundle для Windows с экспортом в TXT и CSV.">
+<meta property="og:url" content="https://merrygrim.github.io/HumbleLibrary/">
+<meta property="og:image" content="https://merrygrim.github.io/HumbleLibrary/assets/01-Ribbon.webp">
+<meta property="og:image:alt" content="Бонни прижимает к щеке стопку игр и книг с красным бантом. На ленте ключ и бирка с котиком NYANMA.">
+<link rel="stylesheet" href="style.css?v=bonnie1">
+<script src="site.js?v=bonnie1" defer></script>
+<noscript><style>.options,.lang,.expand,.categories,#hint,[data-t=demo]{display:none}.case,.art{pointer-events:none}.art #hero{display:none}</style></noscript>
 </head>
 <body>
-  <svg class="icon-definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
-    <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10L3 7m9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
-    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
-    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
-    <symbol id="key" viewBox="0 0 24 24"><path d="M14.5 13.5a6 6 0 1 0-4-4L3 17v4h4v-3h3v-3l4.5-1.5Z"/><path d="M17 7h.01"/></symbol>
-    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
-    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 3 7v6c0 5 9 9 9 9s9-4 9-9V7l-9-4Z"/><path d="m8 12 3 3 5-6"/></symbol>
-    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></symbol>
-    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></symbol>
-    <symbol id="github" viewBox="0 0 24 24"><path d="M9 19c-4 1-4-2-6-2m12 5v-4c0-1-.1-1.7-.7-2.3 2.7-.3 5.7-1.3 5.7-6A4.7 4.7 0 0 0 18.8 6c.1-1.1 0-2.1-.3-3-1.2 0-2.6.6-3.5 1.3a12 12 0 0 0-6 0C8.1 3.6 6.7 3 5.5 3c-.3.9-.4 1.9-.3 3A4.7 4.7 0 0 0 4 9.7c0 4.7 3 5.7 5.7 6C9.1 16.3 9 17 9 18v4"/></symbol>
-  </defs></svg>
-  <a class="skip-link" href="#main" data-i18n="skip">К содержимому</a>
-  <header class="site-header wrap">
-    <a class="brand" href="#" aria-label="Humble Library"><span class="brand-icon"><svg><use href="#cube"/></svg></span><span>Humble Library</span></a>
-    <nav aria-label="Main navigation"><a href="#how" data-i18n="navHow">Возможности</a><a href="https://github.com/MerryGrim/HumbleLibrary" class="github-link"><svg><use href="#github"/></svg><span>GitHub</span></a><button class="language" id="language" type="button" aria-label="Switch to English">EN</button></nav>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;overflow:hidden;width:0;height:0"><defs>
+<symbol id="cat" viewBox="0 0 68 52">
+ <path fill="currentColor" d="M9 28C7 19 8 5 10 2c2-3 13 5 18 9 4-1 10-1 14 0C47 6 56-1 58 1c3 3 4 17 3 25 3 12-9 23-25 23C17 49 6 41 9 28Z"/>
+ <path d="m12 33-10-2m12 7-10 3m52-9 10-3m-10 9 10 2" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+ <g fill="var(--eyes, #fff8ed)"><ellipse cx="23" cy="28" rx="3.7" ry="5.3" transform="rotate(-9 23 28)"/><path d="m45 19 2.5 6.3L53 28l-5.7 2.4L45 37l-2.4-6.4-6.1-2.6 6.1-2.6Z"/></g>
+ <path d="M31 35q3 3.8 5 0" fill="none" stroke="var(--eyes, #fff8ed)" stroke-width="2.2" stroke-linecap="round"/>
+</symbol>
+<symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .7a11.6 11.6 0 0 0-3.68 22.59c.58.11.79-.25.79-.56V20.5c-3.24.71-3.92-1.38-3.92-1.38-.53-1.35-1.29-1.7-1.29-1.7-1.06-.73.08-.72.08-.72 1.17.08 1.78 1.2 1.78 1.2 1.04 1.77 2.73 1.25 3.4.96.1-.75.41-1.26.75-1.55-2.59-.3-5.31-1.3-5.31-5.76 0-1.27.46-2.31 1.2-3.12-.12-.3-.51-1.48.12-3.09 0 0 .98-.31 3.21 1.19A11.15 11.15 0 0 1 12 6.14c.99 0 1.97.13 2.91.39 2.22-1.5 3.19-1.19 3.19-1.19.64 1.61.24 2.79.12 3.09.75.81 1.2 1.85 1.2 3.12 0 4.48-2.73 5.46-5.33 5.75.42.36.79 1.07.79 2.16v3.27c0 .32.21.68.81.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M5 19 19 5M5 5h14v14"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" d="M12 2v19m-8-9 8 9 8-9"/></symbol><symbol id="downloadicon" viewBox="0 0 24 24"><path d="M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6" stroke="currentColor" fill="none" stroke-width="2.6" stroke-linejoin="round"/></symbol>
+<symbol id="globe" viewBox="0 0 24 24"><g stroke="currentColor" fill="none" stroke-width="1.9"><circle cx="12" cy="12" r="9.8"/><ellipse cx="12" cy="12" rx="4.3" ry="9.8"/><path d="M2 12h20"/></g></symbol>
+<symbol id="more" viewBox="0 0 18 18"><path d="m3 6 6 6 6-6" stroke="currentColor" stroke-width="2.5" fill="none"/></symbol>
+<symbol id="zoom" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6" fill="none" stroke="currentColor" stroke-width="2.3"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m4 4 16 16M4 20 20 4" fill="none" stroke="currentColor" stroke-width="3"/></symbol>
+<symbol id="windows" viewBox="0 0 24 24"><path d="M1 1h10v10H1ZM13 1h10v10H13ZM1 13h10v10H1ZM13 13h10v10H13Z"/></symbol><symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5" stroke="currentColor" fill="none" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+<symbol id="zip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 6.5 12 2l10 4.5V17l-10 5-10-5ZM2 6.5 12 12l10-5.5M12 12v10M7 4l10 5.5V14"/></g></symbol><path id="M" d="M0 100V0h37l15 43L68 0h35v100H73V52L58 94H44L29 52v48Z"/>
+<path id="I" d="M0 0h32v100H0Z"/>
+<path id="R" fill-rule="evenodd" d="M0 100V0h50q39 0 39 32 0 21-19 30l24 38H57L39 66h-7v34Zm32-56h9q16 0 16-11T41 23h-9Z"/>
+<path id="A" fill-rule="evenodd" d="M0 100 33 0h38l33 100H71l-5-17H37l-5 17Zm44-39h15l-8-33Z"/>
+<path id="L" d="M0 0h32v74h43v26H0Z"/>
+<path id="E" d="M0 0h76v24H32v14h40v22H32v16h45v24H0Z"/>
+<path id="shine" d="M0 -28C3 -7 6 -4 25 0 6 4 3 7 0 28 -4 7 -6 4 -25 0 -6 -4 -4 -7 0 -28"/>
+<path id="H" d="M0 0h32v36h28V0h32v100H60V62H32v38H0z"/>
+<path id="U" d="M0 0h32v60q0 15 15 15t15-15V0h32v62q0 40-47 40T0 62Z"/>
+<path id="B" fill-rule="evenodd" d="M0 0h51q35 0 35 25 0 15-15 22 20 5 20 24 0 29-38 29H0ZM31 22v16h11q12 0 12-8t-12-8zm0 37v19h13q14 0 14-10T44 59z"/>
+<path id="Y" d="M0 0h36l16 33L68 0h36L68 62v38H36V62Z"/>
+<g id="hum"><use href="#H"/><use href="#U" x="98"/><use href="#M" x="199"/><use href="#B" x="309"/><use href="#L" x="405"/><use href="#E" x="486"/></g>
+<g id="lib"><use href="#L"/><use href="#I" x="81"/><use href="#B" x="120"/><use href="#R" x="216"/><use href="#A" x="307"/><use href="#R" x="414"/><use href="#Y" x="501"/></g>
+<symbol id="key" viewBox="0 0 36 36"><path fill="currentColor" fill-rule="evenodd" d="M24 1a11 11 0 0 1 0 22c-1.7 0-3.3-.3-4.6-.9l-4 4v4h-4v4H2v-7L14 15a11 11 0 0 1 10-14Zm0 15c2-2 6-5 6-7 0-4-4-5-6-2-2-3-6-2-6 2 0 2 4 5 6 7Z"/></symbol>
+<symbol id="bundle" viewBox="0 0 32 32"><path d="M4 15v14h24V15M2 9h28v6H2zM16 10v19m0-20c-5-12-17-6-8 0m8 0c5-12 17-6 8 0" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linejoin="round"/></symbol>
+<symbol id="swap" viewBox="0 0 32 32"><path fill="currentColor" d="M0 13 16 4l16 9-16 9zM0 20l4-2 12 6 12-6 4 2-16 9z"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M21 12H4m7-8-8 8 8 8" stroke="currentColor" stroke-width="2.7" fill="none"/></symbol>
+<symbol id="title1" viewBox="0 0 700 310">
+ <g transform="translate(53 64) rotate(-6) skewX(-15)">
+  <path d="M-11 20 137 -16 191 -4 597 -9 578 52 637 43 618 85 658 87 625 145 643 145 617 162 621 214 286 224 265 236 201 225 -6 229 29 186 6 184 32 138 -25 152 0 82 -19 78Z" fill="#110e16"/>
+  <path d="M-18 132 32 114 11 164 -19 188 -3 155 -53 164Z" fill="#110e16"/>
+  <path d="M18 0 156 -10 178 0 582 -2 584 121 4 130Z" fill="#110e16"/>
+  <use href="#hum" fill="#fff8e7" transform="translate(14 8) scale(1 1.18)"/>
+  <path d="M37 130 602 115 581 160 597 206 21 210 42 176Z" fill="#e42334"/>
+  <use href="#lib" fill="#fff7df" transform="translate(56 136) rotate(-1) scale(.84 .66)"/>
+  <path d="M574 8 618 -7 594 35 666 24 633 59 651 62 601 111 609 77 576 80Z" fill="#110e16"/>
+  <use href="#shine" transform="translate(608 50) scale(1.22 1.56)" fill="#ffda32"/>
+  <path d="m-28 100-35 6 39 4zm10-27-52-26 55 13Z" fill="#110e16"/>
+ </g>
+ <use href="#shine" transform="translate(34 110) scale(.63)" fill="#fff9e6"/>
+ <use href="#shine" transform="translate(668 67) scale(.68)" fill="#fff9e6"/>
+</symbol>
+<symbol id="title2" viewBox="0 0 700 310">
+ <g transform="translate(42 61) rotate(-5) skewX(-13)">
+  <path fill="#39f4da" d="M-12 16 47 22 217 14 235 22 580 4 573 44 640 16 619 128 287 151 -3 168 9 112 -44 121 -5 84Z"/>
+  <path fill="#fff4dc" d="M4 3 486 -3 504 2 579 -6 571 59 590 127 37 142 0 128Z"/>
+  <use href="#hum" transform="translate(11 10) scale(.984 1.13)" fill="#111125"/>
+  <path d="M57 138 629 118 611 174 632 178 609 211 60 217 19 225 41 159 3 155Z" fill="#111125"/>
+  <use href="#lib" transform="translate(60 148) rotate(-2) scale(.91 .69)" fill="#42f7da"/>
+  <path d="M54 230 617 215 561 223 500 224 471 232z" fill="#f93343"/>
+  <path fill="#fd3240" d="m577 8 70-8-14 58 16 8-28 54-48 1z"/>
+  <use href="#key" x="579" y="20" width="60" height="85" color="#fff7e5"/>
+  <path fill="#54f2dc" d="M4 172l-54 98 62-73-38 74 56-102zm646-93-13 56 14-11 11-74z"/>
+ </g>
+ <use href="#shine" transform="translate(40 56)" fill="#fff9e6"/>
+ <use href="#shine" transform="translate(102 32) scale(.54)" fill="#55efdd"/>
+</symbol>
+<symbol id="title3" viewBox="0 0 700 310">
+ <g transform="translate(51 37) rotate(-3) skewX(-12)">
+  <path d="M-33 34 61 22 37 8 191 16 585 1 613 27 664 14 617 100 663 94 604 156 612 209 514 215 541 231 353 214 177 249 170 224 -12 236 18 184 -20 183 4 121 -51 122 7 83Z" fill="#120e1a"/>
+  <path d="M14 0 84 -11 149 -1 580 0 563 58 592 111 22 136 0 91Z" fill="#ffdb43"/>
+  <use href="#hum" transform="translate(13 8) scale(.977 1.05)" fill="#140e18"/>
+  <use href="#lib" transform="translate(21 133) rotate(-1.8) scale(.966 .94)" fill="#fff5de"/>
+  <path d="M117 246 503 222 637 217 596 230 504 232 351 238Z" fill="#fff7e6"/>
+ </g>
+ <use href="#shine" transform="translate(661 70) scale(1.25 1.5)" fill="#fff9e6"/>
+ <use href="#shine" transform="translate(636 120) scale(.46)" fill="#ffda43"/>
+</symbol>
+</defs></svg>
+
+<a class="skip" href="#main" data-t="skip">К содержимому</a>
+<main id="main">
+ <section id="top" aria-labelledby="name">
+  <header>
+   <a href="https://merrygrim.github.io/" class="brand" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#cat"/></svg>NYANMA</a>
+   <nav data-a="menu">
+    <label class="lang flag"><svg aria-hidden="true"><use href="#globe"/></svg><b id="locale">RU</b><svg aria-hidden="true"><use href="#more"/></svg><select id="lang" data-a="language"><option value="ru">Русский</option><option value="en">English</option></select></label>
+    <div class="options" role="group" data-a="schemes">
+      <button data-style-no="1" data-a="ribbon" aria-pressed="true"><svg aria-hidden="true"><use href="#bundle"/></svg></button>
+      <button data-style-no="2" data-a="ring" aria-pressed="false"><svg aria-hidden="true"><use href="#key"/></svg></button>
+      <button data-style-no="3" data-a="parcel" aria-pressed="false"><svg aria-hidden="true"><use href="#cat"/></svg></button>
+    </div>
+    <a class="gh flag" href="https://github.com/MerryGrim/HumbleLibrary" aria-label="GitHub" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#github"/></svg><span>GitHub</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   </nav>
   </header>
-  <main id="main">
-    <section class="hero wrap">
-      <div class="hero-copy">
-        <div class="eyebrow"><span class="status-dot"></span><span data-i18n="eyebrow">ВАША КОЛЛЕКЦИЯ. ВАШ КОМПЬЮТЕР.</span></div>
-        <h1 data-i18n="headline">Все бандлы.<br>Все ключи.<br><span>Всё под рукой.</span></h1>
-        <p class="intro" data-i18n="intro">Удобное место для вашей библиотеки Humble Bundle. Находите покупки, раскрывайте ключи и сохраняйте их — без лишних вкладок.</p>
-        <p class="intro"><small data-i18n="compatibility">Обновлено для новой авторизации и библиотеки Humble Bundle.</small></p>
-        <div class="hero-actions"><a class="button primary" href="https://github.com/MerryGrim/HumbleLibrary/releases/download/v0.3.5/HumbleLibrary-0.3.5-Setup-Windows-x64.exe"><svg><use href="#download"/></svg><span data-i18n="download">Скачать для Windows</span></a><a class="text-link" href="https://github.com/MerryGrim/HumbleLibrary/releases/latest" data-i18n="allVersions">Все файлы <span aria-hidden="true">↗</span></a></div>
-        <p class="download-note" data-i18n="requirements">Бесплатно · Windows 10/11 x64 · v0.3.5</p>
-        <div class="hero-meta"><span><svg><use href="#check"/></svg><span data-i18n="metaSource">Открытый исходный код</span></span><span><svg><use href="#check"/></svg><span data-i18n="metaLocal">Локальное хранение</span></span></div>
-      </div>
-      <div class="showcase">
-        <div class="app-window" aria-label="Interactive illustration of Humble Library">
-          <div class="app-titlebar"><div class="app-title"><svg><use href="#cube"/></svg><span>Humble Library</span></div><div class="window-controls" aria-hidden="true"><span>−</span><span>□</span><span>×</span></div></div>
-          <div class="app-content">
-            <div id="demo-library">
-              <div class="app-heading"><div><h2 data-i18n="library">Библиотека</h2><p data-i18n="demoCount">4 бандла · 70 позиций</p></div><span class="account-chip"><span class="status-dot"></span><span data-i18n="connected">Подключено</span></span></div>
-              <div class="mock-search"><svg><use href="#search"/></svg><span data-i18n="search">Поиск бандлов</span><span class="sort-label" data-i18n="newFirst">Сначала новые ↓</span></div>
-              <div class="bundle-grid">
-                <button class="bundle-card" type="button" data-bundle="creative"><span class="bundle-art creative"><span class="art-kicker">THE CREATIVE</span><strong>TOOLKIT</strong><span class="art-orbit"></span></span><span class="bundle-description"><strong>Creative Toolkit</strong><span><svg><use href="#key"/></svg><span data-i18n="keys18">18 позиций</span><span class="bundle-date">2026</span></span></span></button>
-                <button class="bundle-card" type="button" data-bundle="worlds"><span class="bundle-art worlds"><span class="art-mountain"></span><span class="art-kicker">BUILD NEW</span><strong>WORLDS</strong></span><span class="bundle-description"><strong>World Builder</strong><span><svg><use href="#key"/></svg><span data-i18n="keys24">24 позиции</span><span class="bundle-date">2026</span></span></span></button>
-                <button class="bundle-card" type="button" data-bundle="indie"><span class="bundle-art indie"><span class="art-sun"></span><span class="art-kicker">SMALL TEAMS.</span><strong>BIG IDEAS.</strong></span><span class="bundle-description"><strong>Indie Essentials</strong><span><svg><use href="#key"/></svg><span data-i18n="keys12">12 позиций</span><span class="bundle-date">2025</span></span></span></button>
-                <button class="bundle-card" type="button" data-bundle="audio"><span class="bundle-art audio"><span class="wave-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><strong>SOUND LAB</strong></span><span class="bundle-description"><strong>Sound Lab</strong><span><svg><use href="#key"/></svg><span data-i18n="keys16">16 позиций</span><span class="bundle-date">2025</span></span></span></button>
-              </div>
-            </div>
-            <div id="demo-keys" hidden>
-              <button class="demo-back" id="demo-back" type="button"><span aria-hidden="true">←</span> <span data-i18n="back">К бандлам</span></button>
-              <div class="app-heading key-heading"><div><h2 id="demo-bundle-title">Creative Toolkit</h2><p data-i18n="exampleItems">Пример списка ключей</p></div><span class="export-chip">TXT / CSV <svg><use href="#download"/></svg></span></div>
-              <div class="key-row"><span class="key-item-icon violet">Aa</span><div><strong data-i18n="item1">Набор шрифтов</strong><small data-i18n="software">Программное обеспечение</small></div><span class="mock-key">•••••–•••••</span></div>
-              <div class="key-row"><span class="key-item-icon green"><svg><use href="#cube"/></svg></span><div><strong data-i18n="item2">Коллекция 3D-моделей</strong><small>Fab</small></div><span class="mock-key">•••••–•••••</span></div>
-              <div class="key-row"><span class="key-item-icon blue">♫</span><div><strong data-i18n="item3">Библиотека звуков</strong><small data-i18n="audio">Аудио</small></div><span class="mock-key">•••••–•••••</span></div>
-              <p class="demo-explanation" data-i18n="demoExplanation">В приложении здесь можно раскрыть ключи, скопировать их по одному или экспортировать список.</p>
-            </div>
-          </div>
-          <div class="app-status"><span><span class="status-dot"></span><span data-i18n="localLibrary">Библиотека на вашем компьютере</span></span><span>v0.3.5</span></div>
-        </div>
-        <div class="demo-caption"><span class="caption-line"></span><span data-i18n="demoCaption">Нажмите на бандл · демонстрационные данные</span></div>
-        <div class="floating-note"><span class="note-icon"><svg><use href="#key"/></svg></span><div><strong data-i18n="noteTitle">Не только игры</strong><span data-i18n="noteText">Софт, ассеты, аудио и другие ключи</span></div></div>
-      </div>
-    </section>
-    <div class="platform-strip wrap"><span data-i18n="platformLabel">ОДНА БИБЛИОТЕКА ДЛЯ</span><div><span>Steam</span><span>Epic / Fab</span><span>GOG</span><span data-i18n="softwareShort">Софта</span><span data-i18n="andMore">И не только</span></div></div>
-    <section class="workflow wrap" id="how">
-      <div class="section-heading"><span class="eyebrow" data-i18n="workflowEyebrow">МЕНЬШЕ РУТИНЫ</span><h2 data-i18n="workflowTitle">От покупки до нужного ключа.<br>Всего несколько шагов.</h2></div>
-      <div class="steps">
-        <article><span class="step-number">01</span><div class="step-rule"></div><h3 data-i18n="step1Title">Войдите привычным способом</h3><p data-i18n="step1Text">Официальный сайт Humble откроется в отдельном окне. Двухфакторная авторизация и CAPTCHA остаются там, где им и положено.</p></article>
-        <article><span class="step-number">02</span><div class="step-rule"></div><h3 data-i18n="step2Title">Найдите свой бандл</h3><p data-i18n="step2Text">Бандлы в одной библиотеке, поиск и сортировка по дате или названию. Новые бандлы всегда можно поставить первыми.</p></article>
-        <article><span class="step-number">03</span><div class="step-rule"></div><h3 data-i18n="step3Title">Заберите нужные ключи</h3><p data-i18n="step3Text">Раскрывайте и копируйте по одному или экспортируйте бандл в TXT и CSV. Раскрытие выполняется только по вашей команде.</p></article>
-      </div>
-    </section>
-    <section class="details wrap">
-      <div class="privacy-panel"><span class="large-icon"><svg><use href="#shield"/></svg></span><div><span class="eyebrow" data-i18n="privacyEyebrow">ЛИЧНОЕ ОСТАЁТСЯ ЛИЧНЫМ</span><h2 data-i18n="privacyTitle">Ваша библиотека живёт у вас.</h2><p data-i18n="privacyText">Сессия и данные хранятся на вашем компьютере. Кэш библиотеки защищён Windows DPAPI. Экспорт сохраняется в выбранный вами файл.</p><a href="https://github.com/MerryGrim/HumbleLibrary#privacy--data" class="text-link"><span data-i18n="privacyLink">Подробнее о хранении данных</span><svg><use href="#arrow"/></svg></a></div></div>
-      <div class="small-details"><article><svg><use href="#globe"/></svg><div><h3 data-i18n="languagesTitle">На вашем языке</h3><p data-i18n="languagesText">Русский, English, Deutsch, Italiano, Español, Français, 中文, 日本語, 한국어. В приложении и установщике.</p></div></article><article><svg><use href="#download"/></svg><div><h3 data-i18n="updatesTitle">Обновления без переустановки</h3><p data-i18n="updatesText">Проверка новых версий через GitHub. Загрузка и установка — по вашему нажатию, с проверкой подписи пакета.</p></div></article></div>
-    </section>
-    <section class="download-section wrap" id="download"><div><span class="eyebrow" data-i18n="readyEyebrow">НАВЕДИТЕ ПОРЯДОК В КОЛЛЕКЦИИ</span><h2 data-i18n="readyTitle">Ваша библиотека уже ждёт.</h2><p data-i18n="readyText">Установщик MiraUI или portable-версия — выбирайте, как удобнее.</p></div><div class="download-options"><a class="button primary" href="https://github.com/MerryGrim/HumbleLibrary/releases/download/v0.3.5/HumbleLibrary-0.3.5-Setup-Windows-x64.exe"><svg><use href="#download"/></svg><span data-i18n="download">Скачать для Windows</span></a><a class="text-link" href="https://github.com/MerryGrim/HumbleLibrary/releases/download/v0.3.5/HumbleLibrary-0.3.5-Windows-x64-Portable.zip" data-i18n="portable">Portable-версия <span aria-hidden="true">↗</span></a><span class="runtime-note" data-i18n="runtime">Требуется Microsoft Edge WebView2 Runtime</span></div></section>
-  </main>
-  <footer class="site-footer wrap"><div class="footer-top"><a class="brand" href="#"><span class="brand-icon"><svg><use href="#cube"/></svg></span><span>Humble Library</span></a><div><a href="https://github.com/MerryGrim/HumbleLibrary/issues" data-i18n="feedback">Обратная связь</a><a href="https://github.com/MerryGrim/HumbleLibrary/blob/main/LICENSE">MIT License</a><a href="https://github.com/MerryGrim/HumbleLibrary">GitHub ↗</a></div></div><p data-i18n="disclaimer">Независимый неофициальный проект. Не связан с Humble Bundle и не одобрен им. Названия площадок принадлежат их владельцам. Приложение не активирует ключи в сторонних магазинах.</p></footer>
+  <div class="burst"></div>
+  <button class="art" aria-haspopup="dialog" data-a="view"><img width="1536" height="1024" id="hero" fetchpriority="high" alt=""><noscript><img width="1536" height="1024" src="assets/01-Ribbon.webp" alt="Бонни прижимает к щеке стопку игр и книг с красным бантом. На ленте ключ и бирка с котиком NYANMA."></noscript><span class="expand"><svg aria-hidden="true"><use href="#zoom"/></svg></span></button>
+  <div class="intro">
+   <h1 id="name"><span class="sr">Humble Library</span><svg aria-hidden="true" viewBox="0 0 700 310"><use href="#title1" id="wordmark"/></svg></h1>
+   <p class="slogan"><span id="first">Твои бандлы и Humble Choice.</span><br><span id="second">Все ключи в одном окне.</span></p>
+   <div class="actions"><a class="cta main" href="#download"><svg aria-hidden="true"><use href="#down"/></svg><span data-t="get">Скачать</span></a><a class="cta extra" href="#library"><svg aria-hidden="true"><use href="#layers"/></svg><span data-t="how">Как работает</span></a></div>
+   <div class="meta"><svg aria-hidden="true"><use href="#windows"/></svg>Windows 10 / 11 x64<i></i><span data-t="free">Бесплатно</span><i></i><a href="https://github.com/MerryGrim/HumbleLibrary/releases/tag/v0.3.5" target="_blank" rel="noopener">v0.3.5 <svg aria-hidden="true"><use href="#arrow"/></svg></a></div>
+  </div>
+  <div class="seam"></div>
+ </section>
+ <section id="library" aria-labelledby="libraryTitle">
+  <span id="how" aria-hidden="true"></span><div class="row shelf">
+   <div class="welcome">
+    <h2 id="libraryTitle"><svg aria-hidden="true"><use href="#key"/></svg><span data-t="peek">Библиотека</span></h2>
+    <div class="categories" role="group" data-a="purchases">
+      <button type="button" data-mode="bundles" aria-pressed="true" aria-controls="sets" data-t="bundles">Бандлы</button>
+      <button type="button" data-mode="choice" aria-pressed="false" aria-controls="sets">Humble Choice</button>
+    </div>
+    <p id="hint"></p>
+    <small data-t="demo">Демо без входа в аккаунт</small>
+    <svg viewBox="0 0 124 61" class="curve" aria-hidden="true"><path d="M4 30C43 80 91 32 57 33Q35 36 63 47C87 58 110 32 116 7M95 19 116 6 119 31" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+   </div>
+   <div class="rack" id="sets" aria-live="polite">
+    <button class="case" data-book="0" aria-haspopup="dialog"><span class="sleeve"><b>Indie Drive</b></span><span class="tab"><span data-t="games">Игры</span><svg aria-hidden="true"><use href="#arrow"/></svg></span></button>
+    <button class="case" data-book="1" aria-haspopup="dialog"><span class="sleeve"><b>World Builder</b></span><span class="tab"><span data-t="world">3D-ассеты</span><svg aria-hidden="true"><use href="#arrow"/></svg></span></button>
+    <button class="case" data-book="2" aria-haspopup="dialog"><span class="sleeve"><b>Ink Club</b></span><span class="tab"><span data-t="ink">Графика</span><svg aria-hidden="true"><use href="#arrow"/></svg></span></button>
+    <button class="case" data-book="3" aria-haspopup="dialog"><span class="sleeve"><b>Sound Lab</b></span><span class="tab"><span data-t="audio">Звук</span><svg aria-hidden="true"><use href="#arrow"/></svg></span></button>
+   </div>
+  </div>
+ </section>
+ <section id="download" aria-labelledby="dlTitle">
+  <div class="row files">
+   <div class="summary"><h2 id="dlTitle"><svg aria-hidden="true"><use href="#downloadicon"/></svg><span data-t="heading">Скачать Humble Library</span></h2><p data-t="system">Windows 10 (2004 и новее) или Windows 11, x64.</p><p class="runtime" data-t="runtime">Для работы нужен Microsoft Edge WebView2.</p></div>
+   <div class="packages">
+    <div class="links">
+     <a class="package" href="https://github.com/MerryGrim/HumbleLibrary/releases/download/v0.3.5/HumbleLibrary-0.3.5-Setup-Windows-x64.exe"><svg aria-hidden="true"><use href="#windows"/></svg><span><b data-t="setup">Установщик</b><small>EXE · 7.2 MB</small></span><svg aria-hidden="true"><use href="#downloadicon"/></svg></a>
+     <a class="package" href="https://github.com/MerryGrim/HumbleLibrary/releases/download/v0.3.5/HumbleLibrary-0.3.5-Windows-x64-Portable.zip"><svg aria-hidden="true"><use href="#zip"/></svg><span><b>Portable ZIP</b><small>ZIP · 6.2 MB</small></span><svg aria-hidden="true"><use href="#downloadicon"/></svg></a>
+    </div>
+    <div class="versions"><a href="https://github.com/MerryGrim/HumbleLibrary/releases/tag/v0.3.5" target="_blank" rel="noopener"><span data-t="changes">Что нового</span> · v0.3.5 <svg aria-hidden="true"><use href="#arrow"/></svg></a><a href="https://github.com/MerryGrim/HumbleLibrary/releases" target="_blank" rel="noopener"><span data-t="history">Все версии</span><svg aria-hidden="true"><use href="#arrow"/></svg></a></div>
+   </div>
+  </div>
+ </section>
+</main>
+<footer><div class="row"><a href="https://merrygrim.github.io/" class="brand" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#cat"/></svg>NYANMA</a><span class="note" data-t="note">Неофициальный клиент Humble Bundle от NYANMA.</span><a href="https://github.com/MerryGrim/HumbleLibrary/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a><a href="https://github.com/MerryGrim/HumbleLibrary/issues" target="_blank" rel="noopener"><span data-t="issues">Обратная связь</span><svg aria-hidden="true"><use href="#arrow"/></svg></a><a href="https://github.com/MerryGrim/HumbleLibrary" target="_blank" rel="noopener">GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></a></div></footer>
+<dialog id="viewer" aria-labelledby="caption">
+ <button class="dismiss flag" data-a="close" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+ <img id="full" alt="" width="1536" height="1024">
+ <div class="toolbar"><button class="turn" data-step="-1" data-a="prev"><svg aria-hidden="true"><use href="#back"/></svg></button><h2 id="caption"></h2><button class="turn" data-step="1" data-a="next"><svg aria-hidden="true"><use href="#back"/></svg></button><a class="save" download><svg aria-hidden="true"><use href="#downloadicon"/></svg><span data-t="save">Сохранить арт</span></a></div>
+</dialog>
+<dialog id="inside" aria-labelledby="booktitle">
+ <button class="dismiss flag" data-a="close" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+ <div class="topstrip"><div class="sliver"><span class="sleeve"></span></div><div><small id="group"></small><h2 id="booktitle"></h2></div></div>
+ <div class="inner">
+   <div class="rows"></div>
+   <p id="explain"></p>
+   <div class="tools"><button class="turn" data-step="-1" data-a="prev"><svg aria-hidden="true"><use href="#back"/></svg></button><small id="counter"></small><button class="turn" data-step="1" data-a="next"><svg aria-hidden="true"><use href="#back"/></svg></button><a class="jump" href="#download"><span data-t="get">Скачать</span><svg aria-hidden="true"><use href="#down"/></svg></a></div>
+ </div>
+</dialog>
+
 </body>
 </html>
