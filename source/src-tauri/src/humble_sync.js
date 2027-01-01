@@ -98,11 +98,45 @@
 
     const root = await read('libraryPage', signal => adapter.index(signal));
     check();
-    const sources = adapter.plan(root);
+    const purchased = [];
+    let enumerationComplete = true, circuitError = null;
+    if (adapter.purchasedPage) {
+      let phase = 'actionDiscovery';
+      try {
+        const action = await read(phase, signal => adapter.purchasedAction(root, signal));
+        phase = 'purchasedPage';
+        const signatures = new Set();
+        let totalPages = 1, totalDocs = null;
+        for (let number = 1; number <= totalPages; number++) {
+          const { rows, pagination, signature, unresolved } = await read(phase, signal => adapter.purchasedPage(action, number, signal));
+          if (totalDocs !== null && (totalDocs !== pagination.totalDocs || totalPages !== pagination.totalPages)
+              || signatures.has(signature)) fail('libraryPagination');
+          totalDocs = pagination.totalDocs;
+          totalPages = pagination.totalPages;
+          signatures.add(signature);
+          purchased.push(...rows);
+          if (unresolved && enumerationComplete) {
+            enumerationComplete = false;
+            const warning = new Error('protocol');
+            warning.protocolCode = 'libraryIdentity';
+            warning.requestedPage = number;
+            await adapter.warn(warning, 'purchasedIdentity');
+          }
+          await emit({ kind: 'progress', completed: number, total: totalPages, stage: 'purchases' });
+        }
+      } catch (error) {
+        if (signal.aborted || error?.message === 'cancelled') cancelled();
+        if (error?.message === 'auth') throw error;
+        enumerationComplete = false;
+        if (error?.message === 'rateLimited') circuitError = error;
+        await adapter.warn(error, phase);
+      }
+    }
+    const sources = adapter.purchasedPage ? adapter.plan(root, purchased) : adapter.plan(root);
     if (!Array.isArray(sources) || sources.length > 10000) fail('libraryEntry');
     await emit({ kind: 'progress', completed: 0, total: sources.length, stage: 'keys' });
     const bundles = [];
-    let transientFailures = 0, circuitError = null;
+    let transientFailures = 0;
     for (const source of sources) {
       check();
       try {
@@ -126,7 +160,7 @@
     // Reconfirm the same account after the last read, before any native commit.
     await read('libraryPage', signal => adapter.verify(root, signal));
     check();
-    return { bundles, enumerationComplete: true, syncedAt: new Date().toISOString() };
+    return { bundles, enumerationComplete, syncedAt: new Date().toISOString() };
   }
   window.__humbleLibrarySync = Object.freeze({ run });
 })();

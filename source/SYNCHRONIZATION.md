@@ -1,6 +1,6 @@
 # Synchronization contract
 
-Modern synchronization represents Humble's **Bundles** collection and any explicitly linked current Choice purchase. A tile is a purchase container; its contents are keys and downloads. A content row from the website's separate **Purchased** tab is not a bundle.
+Modern synchronization represents Humble's **Bundles** collection and the purchase containers for **Humble Choice**, including historical Humble Monthly releases. Each tile is a purchase container with its keys and downloads.
 
 Authentication and reveal/export remain separate from synchronization. Synchronization reads documents only. It does not reveal keys, redeem entitlements, sign downloads, submit purchases or retry a reveal.
 
@@ -18,15 +18,17 @@ Index parsing consumes only the canonical route ID, title and an optional explic
 
 The same `UserLibrary` component separately passes `subscriptionEntitlement` to its Choice carousel. The carousel links directly to `/home/library/${subscriptionEntitlement.id}`. When this optional container is present, the adapter consumes only its validated ID and reads that exact parent route. It deduplicates an alias already present in `bundleItems`. A single unambiguous detail heading supplies its title; absent or conflicting child headings use the neutral name **Humble Choice**. Every returned key/download section remains inside that purchase.
 
-Do not create parent tiles from `filterUserLibrary` results, content routes, entitlement groups or Vault entries. Do not infer parents from titles, product names, a shared `collection` value or an assumed relationship between similarly named IDs. Synchronization does not enumerate the Purchased tab or discover its filter action. A deployment's server-action IDs are not needed for this read path.
+The official read-only `filterUserLibrary` action enumerates Purchased with the site's 50-row page size and with revealed and expired items included. The adapter identifies the action by its current module export, reads pages sequentially and checks page numbers, row counts, totals and repeated pages. Only individual `subscriptioncontent` rows nominate a purchase container through their explicit `productEntitlementId`. A historical parent read must be authenticated to the same account and contain the listed entitlement IDs. The parent detail supplies the keys and downloads. Aliases from Bundles, the current Choice link and Purchased produce one tile per parent ID.
+
+Ordinary Purchased products, redemption groups and Vault entries do not create tiles. A Choice release month comes from the site's `choiceDate` when the linked rows agree. It is stored separately from the purchase date.
 
 A missing purchase date stays missing unless a valid date is supplied by the detail response or a matching cached bundle. The adapter does not derive dates from titles or substitute the current time.
 
 ## One job
 
 1. Read a fresh canonical `/home/library` document. Passively parse its authenticated provider, Bundles index and optional current Choice purchase-container ID.
-2. Validate and plan one canonical detail destination for each indexed bundle. Keep the parent identity, title and source route together.
-3. Read each bundle destination sequentially. Verify the same authenticated account and normalize all returned key/download sections into that parent. An unavailable detail becomes an explicitly incomplete bundle, rather than an empty or separate product tile.
+2. Read the Purchased pages and plan each canonical detail destination, keeping its parent identity and source route together. If page enumeration fails or changes mid-scan, keep the verified results and mark the refresh incomplete.
+3. Read each purchase destination sequentially. Verify the same authenticated account and normalize the returned key/download sections into that parent. An unavailable detail is shown as incomplete and existing keys for the same parent remain available.
 4. Recheck the authenticated account after the last read.
 5. Validate the entire grouped result natively, preserve eligible cached keys, and save one encrypted snapshot. Check cancellation immediately before committing.
 
@@ -34,7 +36,7 @@ A missing purchase date stays missing unless a valid date is supplied by the det
 
 ## Failures and load control
 
-- Reads remain sequential. Index and final identity verification use a one-second gap. Healthy bundle-detail GETs use a 200 ms gap. Retryable detail failures raise that gap to at least one second, doubling up to five seconds; each group of five successful detail GETs halves it toward 200 ms. These are application load policies, not documented Humble rate limits.
+- Reads remain sequential. The index, Purchased pages and final identity verification use a one-second gap. Healthy bundle-detail GETs use a 200 ms gap. Retryable detail failures raise that gap to at least one second, doubling up to five seconds. Each group of five successful detail GETs halves it toward 200 ms.
 - Each read has a 30-second deadline and at most four attempts. Retry delays are 2, 5 and 15 seconds; a bounded `Retry-After` can extend a delay to 60 seconds.
 - Network loss and HTTP 408/429/5xx can be retried. HTTP 200 alone is not proof of a usable bundle document. Malformed documents are not accepted as empty bundles.
 - Authentication failure and cancellation terminate the job. A failed read does not reopen a sign-in window.
@@ -68,13 +70,13 @@ The following references identify the saved official client build used for the a
 
 The saved root rows have only shallow entitlement wrappers. In the separately saved opened-bundle DOM, the same parent title heads many rendered content rows. This establishes why root wrappers and Purchased rows cannot substitute for reading the bundle's detail document. No saved client code establishes a universal Purchased-to-parent join through `collection` or `productEntitlementId`.
 
-The Bundles index is not evidence that every historical Choice month, storefront purchase or old order has been enumerated. Purchased rows explicitly include Choice-specific display behavior (`subscriptioncontent` and `choiceDate`, around offset 518274 in `0vu0ik72wero9.js`), but their normal navigation is a content route; only the gifted branch uses `productEntitlementId` as a parent destination. The saved code does not establish a universal historical Purchased-to-order mapping. Original local purchase groups therefore remain the provenance for recovered legacy values; matching names, dates or an entitlement ID alone must not relocate them into a modern parent. The optional current Choice link adds only that explicit container and does not resolve historical coverage.
+The current public library module also uses the `filterUserLibrary` action for Purchased and displays the `choiceDate` of `subscriptioncontent` rows. The adapter confirms each historical Choice parent and child relationship in the authenticated detail before importing keys. Coverage depends on the purchases Humble returns. Original local purchase groups remain the provenance for recovered legacy values.
 
 ## Verification boundary
 
 Saved HTML and first-party scripts are inspected as inert data. They are never mounted, bootstrapped or allowed to make network requests. The opened-bundle HTML was saved after client navigation: its rendered DOM is the bundle detail, but its inline Flight stream still contains the earlier library root. It therefore cannot serve as a complete fixture for the detail DTO or prove a particular live account's contents.
 
-Synthetic parser, coordinator, browser and native fixtures verify grouping, all-section aggregation, retries, cancellation, migration and persistence. They do not establish successful synchronization of a real Humble account. Earlier HTTP 200 failures do not by themselves prove a rate limit. The corrective contract is the official Bundles index plus bundle details; pacing does not repair an incorrect parent/content model.
+Synthetic parser, coordinator, browser and native fixtures verify grouping, all-section aggregation, traversal past page 22, retries, cancellation, migration and persistence. Verification of an account's historical coverage requires a signed-in Humble session.
 
 ## Explicit legacy recovery
 

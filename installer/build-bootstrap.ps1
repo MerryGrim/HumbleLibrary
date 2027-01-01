@@ -17,8 +17,19 @@ if ([string]::IsNullOrWhiteSpace($VisualStudioPath)) {
 }
 $vcvars = Join-Path $VisualStudioPath 'VC/Auxiliary/Build/vcvarsall.bat'
 if (-not [IO.File]::Exists($vcvars)) { throw 'vcvarsall.bat was not found.' }
-$environmentLines = & $env:ComSpec /d /s /c ('""' + $vcvars + '" x64 >nul && set"')
-if ($LASTEXITCODE -ne 0) { throw 'C++ toolchain initialization failed.' }
+$initialization = [Diagnostics.ProcessStartInfo]::new()
+$initialization.FileName = $env:ComSpec
+# CMD /s removes the outer quotes. Pass them intact when Visual Studio's path contains spaces.
+$initialization.Arguments = '/d /s /c ""' + $vcvars + '" x64 >nul && set"'
+$initialization.UseShellExecute = $false
+$initialization.RedirectStandardOutput = $true
+$initialization.CreateNoWindow = $true
+$toolchain = [Diagnostics.Process]::Start($initialization)
+try {
+    $environmentLines = $toolchain.StandardOutput.ReadToEnd() -split '\r?\n'
+    $toolchain.WaitForExit()
+    if ($toolchain.ExitCode -ne 0) { throw 'C++ toolchain initialization failed.' }
+} finally { $toolchain.Dispose() }
 foreach ($line in $environmentLines) {
     $separator = $line.IndexOf('=')
     if ($separator -gt 0) { [Environment]::SetEnvironmentVariable($line.Substring(0,$separator),$line.Substring($separator+1),'Process') }

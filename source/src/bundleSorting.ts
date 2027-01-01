@@ -4,6 +4,15 @@ export type BundleSortPreference = 'dateDesc' | 'dateAsc' | 'titleAsc' | 'titleD
 export const bundleSortStorageKey = 'humble-library-bundle-sort';
 const preferences: readonly BundleSortPreference[] = ['dateDesc', 'dateAsc', 'titleAsc', 'titleDesc'];
 const validPreference = (value: unknown): value is BundleSortPreference => typeof value === 'string' && preferences.includes(value as BundleSortPreference);
+const monthName = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+const issueDate = `(?:${monthName} +[12]\\d{3}|[12]\\d{3}-(?:0[1-9]|1[0-2]))`;
+const issueSeparator = '[\\s:–—-]+';
+const choiceTitle = new RegExp(`^(?:Humble (?:Choice|Monthly)(?:${issueSeparator}${issueDate})?|${issueDate}${issueSeparator}Humble (?:Choice|Monthly))$`, 'i');
+
+export function isChoiceBundle(bundle: Bundle): boolean {
+  // Older and recovered libraries predate the explicit provider flag.
+  return bundle.choice === true || choiceTitle.test(bundle.title.trim());
+}
 
 function purchaseTimestamp(value: string | undefined): number | null {
   if (typeof value !== 'string' || !value.trim()) return null;
@@ -22,12 +31,14 @@ function purchaseTimestamp(value: string | undefined): number | null {
 }
 
 /** Sort a new array, preserving source objects, exact titles/keys and input order on ties. */
-export function sortBundles(bundles: readonly Bundle[], preference: BundleSortPreference, locale: string): Bundle[] {
+export function sortBundles(bundles: readonly Bundle[], preference: BundleSortPreference, locale: string, byChoiceMonth = false): Bundle[] {
   const chosen = validPreference(preference) ? preference : 'dateDesc';
   let collator: Intl.Collator;
   try { collator = new Intl.Collator(locale || undefined, { numeric: true, sensitivity: 'base' }); }
   catch { collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }); }
-  const entries = bundles.map((bundle, index) => ({ bundle, index, date: purchaseTimestamp(bundle.purchasedAt) }));
+  const entries = bundles.map((bundle, index) => ({
+    bundle, index, date: purchaseTimestamp(byChoiceMonth && bundle.choiceMonth ? `${bundle.choiceMonth}-01` : bundle.purchasedAt),
+  }));
   entries.sort((left, right) => {
     if (chosen === 'dateDesc' || chosen === 'dateAsc') {
       if (left.date === null && right.date !== null) return 1;

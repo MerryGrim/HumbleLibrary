@@ -21,9 +21,11 @@ Updated for Humble Bundle’s redesigned sign-in and library.
 
 Requires **Windows 10 version 2004 (build 19041) or later, x64, and Microsoft Edge WebView2 Runtime**. Development tools are not needed to use the app.
 
+**Upgrading from 0.3.4 or earlier.** Close Humble Library and run the 0.3.5 installer to upgrade your existing installation. For portable use, replace the application files in your existing portable folder and keep its `Data` directory. This one-time manual step installs the new update-signing public key. Automatic updates resume after the upgrade.
+
 ## What it does
 
-- A single library based on Humble's Bundles collection: one tile per bundle, with its keys and downloads inside. The separate current Choice purchase is also included when Humble supplies its explicit container. The separate Purchased product list is not turned into bundle tiles. Covers currently use placeholders while banner loading is paused.
+- The Library has **Bundles** and **Humble Choice** tabs. Choice includes earlier Humble Monthly purchases found across the Purchased pages. Each tile opens the keys and downloads for its verified purchase. Covers currently use placeholders while banner loading is paused.
 - Search and persistent sorting by purchase date or title. Newest purchases appear first by default.
 - Every key platform returned by Humble, not only Epic/Fab.
 - Reveal one key or a bundle, copy individual keys, or export a selection.

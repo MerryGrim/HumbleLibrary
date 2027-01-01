@@ -57,6 +57,19 @@ async function assertViewport(page) {
         assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
         assert.equal(await page.locator('.workspace-nav').count(), 0, 'The redundant Library header tab is removed');
         await assertViewport(page);
+        const bundlesTab = page.getByRole('tab', { name: 'Бандлы', exact: true });
+        const choiceTab = page.getByRole('tab', { name: 'Humble Choice', exact: true });
+        await bundlesTab.focus();
+        await bundlesTab.press('ArrowRight');
+        assert.equal(await choiceTab.getAttribute('aria-selected'), 'true');
+        assert.deepEqual(await page.locator('.bundle-tile strong').allTextContents(), ['Humble Choice — 2026-10', 'Humble Monthly — April 2017']);
+        await page.getByRole('button', { name: 'Открыть бандл Humble Monthly — April 2017', exact: true }).click();
+        await page.getByText('Mountain Trail', { exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Назад к бандлам', exact: true }).click();
+        assert.equal(await choiceTab.getAttribute('aria-selected'), 'true');
+        await bundlesTab.click();
+        assert.equal(await page.locator('.bundle-tile').count(), 3);
+        await assertViewport(page);
         const prefix = `library-${viewport.width}x${viewport.height}-${theme}`;
         const screenshot = async suffix => {
           const name = `${prefix}-${suffix}.png`;

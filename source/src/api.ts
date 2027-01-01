@@ -31,7 +31,13 @@ const fixtures:Bundle[] = [
   ]},
   {id:'preview-art',title:'Digital Art Essentials',imageUrl:cover('DIGITAL ART','#37524b'),purchasedAt:'2026-09-30',items:[
     {id:'art-1',title:'Illustration Workshop',platform:'Other',key:'PREVIEW-ART-ONLY-0001',status:'revealed'}
-  ]}
+  ]},
+  { id: 'preview-choice', title: 'Humble Choice — 2026-10', imageUrl: '', choice: true, choiceMonth: '2026-10', items: [
+    { id: 'choice-1', title: 'Autumn Voyage', platform: 'Steam', key: null, status: 'hidden' },
+  ] },
+  { id: 'preview-monthly', title: 'Humble Monthly — April 2017', imageUrl: '', purchasedAt: '2017-04-15', items: [
+    { id: 'monthly-1', title: 'Mountain Trail', platform: 'GOG', key: null, status: 'hidden' },
+  ] },
 ];
 const previewResetKey = 'humble-library-preview-reset';
 let previewReset = false;

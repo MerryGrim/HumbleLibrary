@@ -17,6 +17,13 @@
     return value;
   };
   const validId = value => typeof value === 'string' && idPattern.test(value);
+  const isChoice = value => value === 'subscriptioncontent';
+
+  function choiceMonth(value) {
+    const date = value instanceof Date && Number.isFinite(value.getTime()) ? value.toISOString() : value;
+    const match = typeof date === 'string' && /^([1-9]\d{3}-(?:0[1-9]|1[0-2]))(?:$|-\d{2}(?:$|T))/.exec(date);
+    return match ? match[1] : null;
+  }
 
   function pushes(source) {
     const result = [];
@@ -154,7 +161,9 @@
             // React import metadata is [id, chunks, exportName, async?]. The
             // optional async marker is not part of the component's name.
             const name = project(module.value[2]);
-            if (['AuthProvider', 'UserLibrary', 'ProductKeysDownloads'].includes(name)) components.push({ name, props: unwrap(value[3]) });
+            if (['AuthProvider', 'UserLibrary', 'ProductKeysDownloads'].includes(name)) {
+              components.push({ name, props: unwrap(value[3]), moduleChunks: project(module.value[1]) });
+            }
           }
         }
         const children = Object.values(value);
@@ -226,14 +235,19 @@
         if (typeof date === 'string' && date.length <= 100 && !/[\u0000-\u001f\u007f]/.test(date)
             || date instanceof Date && Number.isFinite(date.getTime())) result.purchasedAt = date;
       } } catch { /* Optional date metadata cannot hide an owned bundle. */ }
+      try {
+        if (isChoice(page.project(source.type))) {
+          result.choice = true;
+          const month = choiceMonth(page.project(source.choiceDate));
+          if (month) result.choiceMonth = month;
+        }
+      } catch { /* Optional Choice metadata does not affect Bundles membership. */ }
       return result;
     });
     const result = {
       authenticated: true,
       bundleItems,
-      // Bundles is an independent complete parent index. Flat Purchased and
-      // Vault props are unrelated to it and must not become purchase tiles or
-      // block this projection when those unconsumed props change shape.
+      // Bundles has its own parent index. Purchased pages are read separately.
     };
     // The official Choice carousel has a separate current purchase-container
     // link: /home/library/{subscriptionEntitlement.id}. It is not a product row.
@@ -308,7 +322,7 @@
     return result;
   }
 
-  function decodeLibraryResult(value) {
+  function libraryPagination(value) {
     if (!record(value) || typeof value.success !== 'boolean') fail('libraryResponse');
     if (value.success === false) {
       // The official client treats this as an application failure, even when
@@ -319,30 +333,61 @@
       });
       throw error;
     }
+    if (!Array.isArray(value.results) || value.results.length > 10000) fail('libraryEntry');
     const pagination = value.pagination;
     if (!record(pagination) || !Number.isSafeInteger(pagination.totalPages) || pagination.totalPages < 0 || pagination.totalPages > 10000 || !Number.isSafeInteger(pagination.totalDocs) || pagination.totalDocs < 0 || pagination.totalDocs > 100000) fail('libraryPagination');
+    const count = value.results.length;
+    if (count > pagination.totalDocs || pagination.totalDocs > 0 && count === 0) fail('libraryPagination');
+    const totalPages = pagination.totalPages === 0 && pagination.totalDocs === 0 && count === 0 ? 1 : pagination.totalPages;
+    if (totalPages < 1) fail('libraryPagination');
+    return { totalPages, totalDocs: pagination.totalDocs };
+  }
+
+  function decodeLibraryResult(value) {
+    const pagination = libraryPagination(value);
     // Purchased rows can share an ID while carrying different entitlement or
     // route context. Validate every row; page traversal owns replay checks.
     const results = entries(value.results, false, true);
-    if (results.length > pagination.totalDocs || pagination.totalDocs > 0 && results.length === 0) fail('libraryPagination');
-    const totalPages = pagination.totalPages === 0 && pagination.totalDocs === 0 && results.length === 0 ? 1 : pagination.totalPages;
-    if (totalPages < 1) fail('libraryPagination');
     // Returned page/requestId belong to the website's shared UI state. The
     // caller binds each serialized HTTP response to its own requested page.
-    return { results, pagination: { totalPages, totalDocs: pagination.totalDocs } };
+    return { results, pagination };
   }
 
-  function scriptPathsFromHtml(html, origin = location.origin) {
+  function decodeChoicePage(value, requestedPage, pageSize) {
+    const pagination = libraryPagination(value);
+    const results = value.results;
+    const { totalDocs, totalPages } = pagination;
+    if (value.pagination.page !== requestedPage
+        || value.requestId !== undefined && value.requestId !== String(requestedPage)
+        || requestedPage > totalPages || totalPages !== Math.max(1, Math.ceil(totalDocs / pageSize))
+        || results.length !== Math.min(pageSize, totalDocs - (requestedPage - 1) * pageSize)) fail('libraryPagination');
+    const rows = [];
+    let unresolved = false;
+    for (const item of results) {
+      if (!record(item) || !validId(item.id)) fail('libraryEntry');
+      if (!isChoice(item.type) || item.itemType === 'entitlement-group') continue;
+      if (!validId(item.productEntitlementId)) { unresolved = true; continue; }
+      rows.push({ id: item.id, parentId: item.productEntitlementId, month: choiceMonth(item.choiceDate) });
+    }
+    // Use all row IDs to recognize a repeated page, even when it contains no Choice entries.
+    const signature = JSON.stringify(results.map(item => [item.id, item.type, item.productEntitlementId]).sort());
+    return { rows, pagination, signature, unresolved };
+  }
+
+  function scriptPathsFromHtml(html, origin = location.origin, componentName) {
     const origins = new Set(['https://www.humblebundle.com', 'https://humblebundle.com']);
     if (!origins.has(origin)) fail();
     const page = pageModels(html);
-    const candidates = [...page.moduleChunks];
+    const preferred = page.components.find(component => component.name === componentName)?.moduleChunks ?? [];
+    const candidates = [...preferred].reverse().concat(page.moduleChunks);
     for (const element of page.doc.querySelectorAll('script[src],link[rel="preload"][as="script"],link[rel="modulepreload"]')) {
       candidates.push(element.getAttribute(element.tagName.toLowerCase() === 'script' ? 'src' : 'href'));
     }
     const paths = new Set();
-    for (const candidate of candidates) {
+    for (let candidate of candidates) {
       if (typeof candidate !== 'string') continue;
+      if (candidate.startsWith('static/chunks/')) candidate = '/_next/' + candidate;
+      else if (/^[a-zA-Z0-9_.-]+\.js$/.test(candidate)) candidate = '/_next/static/chunks/' + candidate;
       let url;
       try { url = new URL(candidate, origin); } catch { continue; }
       if (!origins.has(url.origin) || url.username || url.password || url.search || url.hash || !/^\/_next\/static\/chunks\/[a-zA-Z0-9_.-]+\.js$/.test(url.pathname)) continue;
@@ -397,5 +442,5 @@
     return result;
   }
 
-  window.__humbleLibraryPage = Object.freeze({ decodeLibraryHtml, decodeDetailHtml, decodeLibraryResult, scriptPathsFromHtml, extractActionReferences });
+  window.__humbleLibraryPage = Object.freeze({ decodeLibraryHtml, decodeDetailHtml, decodeLibraryResult, decodeChoicePage, scriptPathsFromHtml, extractActionReferences });
 })();

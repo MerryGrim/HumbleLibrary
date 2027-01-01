@@ -27,6 +27,8 @@ pub struct Bundle {
     #[serde(default)] pub details_failed: bool,
     #[serde(default)] pub source_url: Option<String>,
     #[serde(default,skip_serializing_if="is_false")] pub recovered:bool,
+    #[serde(default, skip_serializing_if = "is_false")] pub choice: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub choice_month: Option<String>,
 }
 fn is_false(value:&bool)->bool{!*value}
 
@@ -341,6 +343,8 @@ pub(crate) fn recovered_view(recovered:&[crate::storage::RecoveryPurchase],moder
         let original=&source.original_parent;let id=format!("recovered-{:x}",Sha256::digest(original.id.as_bytes()));
         let index=groups.iter().position(|known|known.id==id).unwrap_or_else(||{let mut value=original.clone();value.id=id.clone();value.items.clear();value.source_url=None;value.details_failed=false;value.recovered=true;groups.push(value);groups.len()-1});
         let group=&mut groups[index];group.title=original.title.clone();group.image_url=original.image_url.clone();group.purchased_at=original.purchased_at.clone();
+        group.choice = original.choice;
+        group.choice_month = original.choice_month.clone();
         for item in &original.items{
             let Some(key)=item.key.as_deref().filter(|key|!active.contains(key))else{continue};
             let mut value=item.clone();let mut digest=Sha256::new();digest.update(item.id.as_bytes());digest.update([0]);digest.update(key.as_bytes());value.id=format!("recovered-{:x}",digest.finalize());value.status="revealed".into();
@@ -443,6 +447,8 @@ where F:FnOnce(&crate::storage::LibrarySnapshot,Option<&crate::storage::LibraryS
     for bundle in &mut bundles{
         let Some(before)=old.iter().find(|before|before.id==bundle.id)else{continue};
         if bundle.purchased_at.is_none(){bundle.purchased_at=before.purchased_at.clone();}
+        bundle.choice |= before.choice;
+        if bundle.choice_month.is_none() { bundle.choice_month = before.choice_month.clone(); }
         for item in &mut bundle.items{
             if item.key.is_some(){continue}
             if let Some(known)=before.items.iter().find(|known|known.id==item.id&&known.key.is_some()){*item=known.clone()}
@@ -473,6 +479,13 @@ fn safe_https(value: &str) -> bool {
 }
 
 fn valid_text(value: &str, limit: usize) -> bool { !value.is_empty() && value.len() <= limit && !value.chars().any(|c| c == '\0' || (c.is_control() && !matches!(c, '\r' | '\n' | '\t'))) }
+
+fn valid_choice_month(value: &str) -> bool {
+    let [first, second, third, fourth, b'-', month_tens, month_ones] = value.as_bytes() else { return false; };
+    (b'1'..=b'9').contains(first)
+        && [second, third, fourth].into_iter().all(u8::is_ascii_digit)
+        && matches!((*month_tens, *month_ones), (b'0', b'1'..=b'9') | (b'1', b'0'..=b'2'))
+}
 
 fn validate_item(item: &KeyItem) -> Result<(), String> {
     if !valid_text(&item.id, 1024) || !valid_text(&item.title, 4000) || !valid_text(&item.platform, 640)
@@ -517,7 +530,8 @@ pub(crate) fn validate_bundles(bundles: &[Bundle]) -> Result<(), String> {
     for bundle in bundles {
         if bundle.id.is_empty() || bundle.id.len() > 256 && !(bundle.id.len()<=263&&parent_bundle(bundle)) || !bundle.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
             || !ids.insert(&bundle.id) || !valid_text(&bundle.title, 4000) || bundle.image_url.len() > 8192 || !safe_https(&bundle.image_url)
-            || bundle.purchased_at.as_ref().is_some_and(|date| date.len() > 400 || date.contains('\0')) {
+            || bundle.purchased_at.as_ref().is_some_and(|date| date.len() > 400 || date.contains('\0'))
+            || bundle.choice_month.as_deref().is_some_and(|month| !bundle.choice || !valid_choice_month(month)) {
             return Err(error("protocol"));
         }
         if bundle.source_url.as_ref().is_some_and(|url| !safe_source_url(url))
@@ -1277,7 +1291,7 @@ mod tests {
     #[test] fn old_window_instance_cannot_match_new_window() {
         let state=HumbleState::default(); *state.window_instance.lock().unwrap()=Some("new-instance".into()); assert!(!current_window(&state,"old-instance")); assert!(current_window(&state,"new-instance"));
     }
-    fn bundle() -> Bundle { Bundle { id: "order_fixture_1".into(), title: "Mixed bundle".into(), image_url: "https://cdn.humblebundle.com/cover.png".into(), purchased_at: None, items: vec![KeyItem { id: "a:0:steam".into(), title: "Game".into(), platform: "Steam".into(), key: Some("TEST-ONLY-KEY".into()), status: "revealed".into(), instructions: None, redeem_url: None }], details_failed:false,source_url:None,recovered:false } }
+    fn bundle() -> Bundle { Bundle { id: "order_fixture_1".into(), title: "Mixed bundle".into(), image_url: "https://cdn.humblebundle.com/cover.png".into(), purchased_at: None, items: vec![KeyItem { id: "a:0:steam".into(), title: "Game".into(), platform: "Steam".into(), key: Some("TEST-ONLY-KEY".into()), status: "revealed".into(), instructions: None, redeem_url: None }], details_failed:false,source_url:None,recovered:false,choice:false,choice_month:None } }
     fn failed_bundle(id: &str) -> Bundle {
         let mut value=bundle(); value.id=id.into(); value.title="Synthetic missing detail".into(); value.items.clear(); value.details_failed=true;
         value.source_url=Some(format!("https://www.humblebundle.com/home/library/{id}")); value
@@ -1473,6 +1487,19 @@ mod tests {
         for id in ["content-parent","group-parent","vault-parent"]{let mut bad=good.clone();bad["bundles"][0]["id"]=json!(id);assert!(decode_sync_result(&bad).is_err());}
         for url in ["https://www.humblebundle.com/home/library/content/parent","https://www.humblebundle.com/home/library/different","https://www.humblebundle.com/home/library/parent?x=1","https://u:p@www.humblebundle.com/home/library/parent"]{let mut bad=good.clone();bad["bundles"][0]["sourceUrl"]=json!(url);assert!(decode_sync_result(&bad).is_err());}
         let longest=grouped_fixture(&"x".repeat(256));assert_eq!(longest.id.len(),263);assert!(validate_parent_bundles(&[longest.clone()]).is_ok());let mut too_long=grouped_fixture(&"x".repeat(257));assert!(validate_parent_bundles(&[too_long.clone()]).is_err());too_long.id="x".repeat(263);assert!(validate_bundles(&[too_long]).is_err());let mut wrong_route=longest;wrong_route.source_url=Some("https://www.humblebundle.com/home/library/other".into());assert!(validate_bundles(&[wrong_route]).is_err());
+    }
+    #[test]
+    fn monthly_release_metadata_is_optional_and_validated_independently_of_purchase_date() {
+        let mut bundle = grouped_fixture("choice");
+        bundle.choice = true;
+        bundle.choice_month = Some("2017-04".into());
+        validate_parent_bundles(&[bundle.clone()]).unwrap();
+        let stored = serde_json::to_value(&bundle).unwrap();
+        assert_eq!(stored["choice"], true);
+        assert_eq!(stored["choiceMonth"], "2017-04");
+        assert!(stored["purchasedAt"].is_null());
+        bundle.choice_month = Some("2017-13".into());
+        assert!(validate_parent_bundles(&[bundle]).is_err());
     }
     #[test] fn same_account_partial_preserves_unreached_rows_known_codes_and_full_sync_time() {
         let key="a".repeat(64);let unseen=grouped_fixture("unreached");let mut first=grouped_fixture("first");first.purchased_at=Some("2026-01-02T03:04:05Z".into());

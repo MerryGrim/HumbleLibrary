@@ -11,6 +11,7 @@ const sourceNames = ['humble_flight.js', 'humble_page.js', 'humble_items.js', 'h
 const sources = sourceNames.map(name => fs.readFileSync(path.join(sourceRoot, 'src-tauri/src', name), 'utf8'));
 const nonce = '0123456789abcdef0123456789abcdef';
 const scriptPath = '/_next/static/chunks/SYNTHETIC_FLAT_PRODUCTS_ACTION.js';
+const filterAction = '1'.repeat(40);
 const user = { id: 'SYNTHETIC_PRIVATE_ACCOUNT', email: 'fixture@example.test' };
 const otherUser = { id: 'SYNTHETIC_PRIVATE_OTHER_ACCOUNT', email: 'other@example.test' };
 const parents = [
@@ -75,6 +76,27 @@ const report = { fixtureOnly: true, projection: 'bundles-v1', noLiveAccount: tru
     async function run(config = {}) {
       let bundleItems = config.empty ? [] : config.aliases ? [...parents, { ...parents[0], id: 'alias-row-a', purchasedAt: '2020-01-01T00:00:00.000Z' }] : parents;
       const detailPages = { '/home/library/bundle-a': alphaHtml, '/home/library/bundle-b': betaHtml };
+      const history = config.history ? Array.from({ length: 1101 }, (_, index) => ({
+        id: `SYNTHETIC_FLAT_PRODUCT_${index}`, title: 'Ordinary store product',
+        itemType: 'content-entitlement', type: 'storefront',
+      })) : [];
+      if (config.history) {
+        const historical = (id, productEntitlementId, choiceDate) => ({
+          id, productEntitlementId, choiceDate, title: `Listing for ${id}`,
+          itemType: 'content-entitlement', type: 'subscriptioncontent',
+        });
+        history[0] = historical('current-choice-key', 'current-choice', '2026-12-01T00:00:00.000Z');
+        history[1049] = historical('older-steam', 'older-choice', '2017-04-01T00:00:00.000Z');
+        history[1050] = historical('older-gog', 'older-choice', '$D2017-04-01T00:00:00.000Z');
+        history[1100] = historical('another-key', 'another-month', '2017-03-01T00:00:00.000Z');
+        if (config.unlinkedChoice) history[50] = historical('unlinked-choice-key', null, '2018-01-01T00:00:00.000Z');
+        detailPages['/home/library/older-choice'] = pageHtml('ProductKeysDownloads', [{
+          userLibraryItem: { entitlements: { keys: [key('older-steam', 'steam'), key(config.wrongHistoricalChild ? 'unexpected-key' : 'older-gog', 'gog')] } },
+        }], config.historyOtherAccount ? otherUser : user, true);
+        detailPages['/home/library/another-month'] = pageHtml('ProductKeysDownloads', [{
+          userLibraryItem: { entitlements: { keys: [key('another-key', 'fab')] } },
+        }], user, true);
+      }
       if (config.standalone) {
         bundleItems = [...parents, { id: 'standalone-purchase', title: 'Synthetic standalone purchase', type: 'game' }];
         detailPages['/home/library/standalone-purchase'] = pageHtml('ProductKeysDownloads', [{ userLibraryItem: { entitlements: { keys: [key('standalone-steam', 'steam'), key('standalone-gog', 'gog')] } } }]);
@@ -95,8 +117,8 @@ const report = { fixtureOnly: true, projection: 'bundles-v1', noLiveAccount: tru
       if (config.badRoot === 'bundleEntry') html = rootHtml([null], user);
       if (config.noScript) html = html.replace(`<script src="${scriptPath}"></script>`, '');
       if (config.variant) detailPages['/home/library/bundle-b'] = variants[config.variant];
-      return page.evaluate(async ({ sources, nonce, config, html, changedRoot, detailPages }) => {
-        const requests = [], sent = [], logs = [], forbidden = [], attempts = {};
+      return page.evaluate(async ({ sources, nonce, config, html, changedRoot, detailPages, history, scriptPath, filterAction }) => {
+        const requests = [], historyRequests = [], sent = [], logs = [], forbidden = [], attempts = {};
         let rootReads = 0, virtualNow = 0, bridgeWindow;
         const origin = 'https://www.humblebundle.com';
         const response = (body, route, status = 200, finalUrl, type = 'text/html', headers = {}) => {
@@ -105,7 +127,32 @@ const report = { fixtureOnly: true, projection: 'bundles-v1', noLiveAccount: tru
         };
         bridgeWindow = {
           fetch: async (route, options = {}) => {
-            route = String(route); requests.push({ route, method: options.method || 'GET', credentials: options.credentials, cache: options.cache });
+            route = String(route);
+            const request = { route, method: options.method || 'GET', credentials: options.credentials, cache: options.cache };
+            if (route === scriptPath && request.method === 'GET') {
+              historyRequests.push(request);
+              const script = `const filter = (0,f.createServerReference)("${filterAction}",f.callServer,void 0,f.findSourceMapURL,"filterUserLibrary");`;
+              return response(script, route, 200, undefined, 'text/javascript');
+            }
+            if (route === '/home/library' && request.method === 'POST' && options.headers['Next-Action'] === filterAction) {
+              const number = Number(options.body.get('_1_page'));
+              const fields = Object.fromEntries(options.body.entries());
+              const expected = { _1_requestId: String(number), _1_query: '', _1_sort: 'mostRecent', _1_cursor: String(50 * number),
+                _1_page: String(number), _1_limit: '50', _1_hideRevealed: 'false', _1_hideExpired: 'false', _1_dateExpires: '',
+                0: JSON.stringify([{ results: [], pagination: { page: 1, totalPages: 1, totalDocs: 0 }, success: true }, '$K1']) };
+              if (number < 1 || Object.keys(fields).length !== Object.keys(expected).length
+                  || Object.entries(expected).some(([name, value]) => fields[name] !== value)) {
+                forbidden.push('unexpected read-only action form'); throw Error('Unexpected form');
+              }
+              historyRequests.push({ ...request, number });
+              if (config.cancelPurchased) { bridgeWindow.__humbleLibraryCancel(nonce); throw new DOMException('Cancelled', 'AbortError'); }
+              if (config.purchasedStatus) return response('SYNTHETIC_PRIVATE_PURCHASED_BODY', route, config.purchasedStatus);
+              const pageStart = (config.repeatPurchased && number === 2 ? 0 : number - 1) * 50;
+              const results = history.slice(pageStart, pageStart + 50);
+              const payload = { success: true, results, pagination: { page: number, totalPages: Math.max(1, Math.ceil(history.length / 50)), totalDocs: history.length }, requestId: String(number) };
+              return response(`0:{"a":"$@1"}\n1:${JSON.stringify(payload)}\n`, route, 200, undefined, 'text/x-component');
+            }
+            requests.push(request);
             if (route === '/api/auth/session-status') return response('{"status":"authenticated"}', route, 200, undefined, 'application/json');
             if (options.method && options.method !== 'GET' || route.includes('_next/') || route.includes('/content/') || route.includes('/group/') || route.includes('?') || route.includes('/api/')) {
               forbidden.push(route); throw Error('SYNTHETIC_PRIVATE_FORBIDDEN_FLAT_OR_MUTATION_ENDPOINT');
@@ -137,11 +184,11 @@ const report = { fixtureOnly: true, projection: 'bundles-v1', noLiveAccount: tru
           wait: async (ms, signal) => { virtualNow += ms; if (signal?.aborted) throw Error('cancelled'); await Promise.resolve(); },
         }, options) };
         await bridgeWindow.__humbleLibraryRequest({ nonce, operation: 'auth' });
-        if (config.authOnly) return { requests, sent, logs, forbidden, state: bridgeWindow.__humbleLibraryBridgeState() };
+        if (config.authOnly) return { requests, historyRequests, sent, logs, forbidden, state: bridgeWindow.__humbleLibraryBridgeState() };
         requests.length = 0; sent.length = 0;
         await bridgeWindow.__humbleLibraryRequest({ nonce, operation: 'sync' });
-        return { requests, sent, logs, forbidden, state: bridgeWindow.__humbleLibraryBridgeState(), downloadedScriptRan: window.__forbiddenDownloadedScript === true };
-      }, { sources, nonce, config, html, changedRoot: rootHtml(bundleItems, otherUser), detailPages });
+        return { requests, historyRequests, sent, logs, forbidden, state: bridgeWindow.__humbleLibraryBridgeState(), downloadedScriptRan: window.__forbiddenDownloadedScript === true };
+      }, { sources, nonce, config, html, changedRoot: rootHtml(bundleItems, otherUser), detailPages, history, scriptPath, filterAction });
     }
     const final = result => result.sent.findLast(frame => frame.kind === 'result');
     const codes = complete => complete.bundles.flatMap(bundle => bundle.items).filter(item => item.key).map(item => item.key).sort();
@@ -150,7 +197,7 @@ const report = { fixtureOnly: true, projection: 'bundles-v1', noLiveAccount: tru
       assert.equal(result.downloadedScriptRan, result.requests.some(request => request.route === '/home/library') ? false : undefined);
       assert(!JSON.stringify(result.sent).includes('SYNTHETIC_PRIVATE')); assert(!JSON.stringify(result.sent).includes('@example.test'));
       assert(result.requests.every(request => request.method === 'GET' && request.credentials === 'same-origin' && request.cache === 'no-store'));
-      assert(!result.sent.some(frame => frame.kind === 'progress' && frame.stage === 'purchases'));
+      assert(result.historyRequests.every(request => request.credentials === 'same-origin' && request.cache === 'no-store'));
     }
     function complete(result, count = 2) {
       clean(result); const value = final(result); assert.equal(value?.ok, true); assert.equal(value.enumerationComplete, true);
@@ -186,20 +233,23 @@ const report = { fixtureOnly: true, projection: 'bundles-v1', noLiveAccount: tru
       assert.deepEqual(codes(value), [retainedCode, 'SYNTHETIC-GOG-CODE-A', 'SYNTHETIC-STEAM-CODE-B', 'SYNTHETIC-FAB-CODE-B'].sort());
       assert.deepEqual(result.requests.map(request => request.route), ['/home/library', '/home/library/bundle-a', '/home/library/bundle-b', '/home/library']);
       assert.equal(value.bundles[0].title, parents[0].title); assert.equal(value.bundles[1].title, parents[1].title);
-      assert.deepEqual(result.sent.filter(frame => frame.kind === 'progress'), [0, 1, 2].map(completed => ({ kind: 'progress', completed, total: 2, stage: 'keys' })));
+      assert.deepEqual(result.sent.filter(frame => frame.kind === 'progress' && frame.stage === 'keys'), [0, 1, 2].map(completed => ({ kind: 'progress', completed, total: 2, stage: 'keys' })));
       const items = value.bundles.flatMap(bundle => bundle.items); assert(items.some(item => item.platform === 'Fab')); assert(items.some(item => item.platform === 'GOG'));
       assert.equal(items.find(item => item.id === 'alpha-fab-hidden').status, 'hidden'); assert.equal(items.find(item => item.id === 'alpha-book').status, 'external');
       assert.equal(items.find(item => item.id === 'beta-choice').status, 'external'); assert.equal(items.find(item => item.id === 'beta-choice').platform, 'synthetic_other_platform');
       for (const bundle of value.bundles) for (const item of bundle.items) if (item.id !== 'alpha-url') assert.equal(item.redeemUrl, bundle.sourceUrl);
     });
-    await check('Flat product and Vault canaries never create tiles or trigger action discovery and pagination', async () => {
-      const result = await run({ noScript: true }), value = complete(result);
+    await check('Missing Purchased support keeps authoritative bundles and reports an incomplete scan', async () => {
+      const result = await run({ noScript: true }), value = final(result); clean(result);
+      assert.equal(value.ok, true); assert.equal(value.enumerationComplete, false);
+      assert.equal(value.bundles.length, 2);
       assert(!JSON.stringify(value).includes('SYNTHETIC_FLAT_PRODUCT')); assert(!JSON.stringify(value).includes('SYNTHETIC_VAULT'));
-      assert(!result.requests.some(request => request.route.includes('_next/') || request.route.includes('?')));
+      assert.equal(result.historyRequests.length, 0);
+      assert(result.sent.some(frame => frame.kind === 'syncWarning' && frame.phase === 'actionDiscovery'));
     });
     await check('An empty bundle index stays empty even when flat purchases and unrelated Vault downloads exist', async () => {
       const result = await run({ empty: true }); complete(result, 0); assert.deepEqual(result.requests.map(request => request.route), ['/home/library', '/home/library']);
-      assert.deepEqual(result.sent.filter(frame => frame.kind === 'progress'), [{ kind: 'progress', completed: 0, total: 0, stage: 'keys' }]);
+      assert.deepEqual(result.sent.filter(frame => frame.kind === 'progress' && frame.stage === 'keys'), [{ kind: 'progress', completed: 0, total: 0, stage: 'keys' }]);
     });
     await check('Canonical parent aliases deduplicate one detail read while purchase dates stay authoritative', async () => {
       const result = await run({ aliases: true }), value = complete(result);
@@ -233,6 +283,40 @@ const report = { fixtureOnly: true, projection: 'bundles-v1', noLiveAccount: tru
         assert.equal(choice.title, 'Humble Choice'); assert.equal(choice.items.length, 2);
       }
       fatal(await run({ choice: true, choiceOtherAccount: true }), 'auth');
+    });
+    await check('History reads past page 22 and groups historical products into verified Choice purchases', async () => {
+      const result = await run({ history: true, choice: true }), value = complete(result, 5);
+      assert.deepEqual(result.historyRequests.filter(request => request.method === 'POST').map(request => request.number),
+        Array.from({ length: 23 }, (_, index) => index + 1));
+      assert.deepEqual(value.bundles.filter(bundle => bundle.choice).map(bundle => [bundle.choiceMonth, bundle.items.map(item => item.id)]), [
+        ['2026-12', ['current-choice-key', 'choice-download']],
+        ['2017-04', ['older-steam', 'older-gog']], ['2017-03', ['another-key']],
+      ]);
+      assert.equal(value.bundles[3].purchasedAt, null, 'release month is not a purchase date');
+      assert.equal(result.requests.filter(request => request.route === '/home/library/current-choice').length, 1);
+      assert(!JSON.stringify(value).includes('SYNTHETIC_FLAT_PRODUCT'));
+    });
+    await check('Repeated pages do not report complete history and cannot replace ordinary bundles', async () => {
+      const result = await run({ history: true, choice: true, repeatPurchased: true }); clean(result);
+      assert.equal(final(result).ok, true); assert.equal(final(result).enumerationComplete, false);
+      assert.equal(final(result).bundles.length, 3);
+      assert(result.sent.some(frame => frame.kind === 'syncWarning' && frame.protocolCode === 'libraryPagination'));
+      fatal(await run({ purchasedStatus: 401 }), 'auth');
+      fatal(await run({ cancelPurchased: true }), 'cancelled');
+    });
+    await check('A Choice row without a purchase link cannot hide verified older months', async () => {
+      const result = await run({ history: true, choice: true, unlinkedChoice: true }); clean(result);
+      assert.equal(final(result).enumerationComplete, false);
+      assert.equal(final(result).bundles.length, 5);
+      assert(result.sent.some(frame => frame.kind === 'syncWarning' && frame.phase === 'purchasedIdentity'
+        && frame.requestedPage === 2 && !Object.hasOwn(frame, 'completedDetails')));
+    });
+    await check('Historical purchases require their exact children and authenticated account', async () => {
+      const result = await run({ history: true, choice: true, wrongHistoricalChild: true }), value = complete(result, 5);
+      const historical = value.bundles.find(bundle => bundle.id === 'bundle-older-choice');
+      assert(historical.detailsFailed); assert.deepEqual(historical.items, []);
+      assert(!JSON.stringify(value).includes('unexpected-key'));
+      fatal(await run({ history: true, choice: true, historyOtherAccount: true }), 'auth');
     });
     await check('The same product or entitlement ID in separate purchased parents is never globally deduplicated', async () => {
       const value = complete(await run()); const shared = value.bundles.map(bundle => bundle.items.find(item => item.id === 'shared-license'));

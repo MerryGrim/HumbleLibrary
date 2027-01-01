@@ -19,6 +19,8 @@ export interface Bundle {
   detailsFailed?: boolean;
   sourceUrl?: string | null;
   recovered?: boolean;
+  choice?: boolean;
+  choiceMonth?: string;
 }
 
 export interface LibraryStatus {

@@ -12,6 +12,7 @@
   window.__humbleLibraryBridgeState = () => current ? 'busy' : 'ready';
   const orders = new Map();
   const modernEntries = new Map();
+  const purchasedPageSize = 50;
   const syncPhases = new Set(['libraryPage', 'librarySchema', 'actionDiscovery', 'purchasedPage', 'purchasedWire', 'purchasedSchema', 'purchasedIdentity', 'purchasedComplete', 'detailPage', 'detailSchema', 'keySchema']);
   const protocolCodes = new Set(['flightWire', 'flightEnvelope', 'flightServerError', 'flightReference', 'flightScalar', 'flightType', 'libraryResponse', 'libraryRejected', 'libraryPagination', 'libraryEntry', 'libraryIdentity', 'detailEnvelope', 'detailComponents', 'detailEntry', 'detailIdentity']);
   function failProtocol(code) {
@@ -114,8 +115,7 @@
     try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { throw new Error('protocol'); }
   }
   function bundleRoute(item) {
-    // The official Bundles tab links this purchase container. Purchased rows
-    // and their individual content routes are never library tiles.
+    // Bundles and historical Choice both resolve to the purchase container.
     const id = item.productEntitlementId ?? item.id;
     if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,256}$/.test(id)) throw new Error('protocol');
     return { id: 'bundle-' + id, path: '/home/library/' + encodeURIComponent(id) };
@@ -179,11 +179,11 @@
     return null;
   }
   async function discoverAction(html, operation, name) {
-    if (name !== 'redeemEntitlementAction') throw new Error('protocol');
+    const component = name === 'filterUserLibrary' ? 'UserLibrary' : 'ProductKeysDownloads';
     const paths = new Set();
     // Page modules can be loaded by the Next runtime from Flight import rows
     // without appearing in the original document's script elements.
-    for (const source of window.__humbleLibraryPage.scriptPathsFromHtml(html, location.origin)) {
+    for (const source of window.__humbleLibraryPage.scriptPathsFromHtml(html, location.origin, component)) {
       let url;
       try { url = new URL(source, location.origin); } catch { continue; }
       if (url.origin === location.origin && !url.username && !url.password
@@ -242,6 +242,30 @@
       return encoded.length <= 65536 ? { 'Next-Router-State-Tree': encoded } : {};
     } catch { return {}; }
   }
+  async function readPurchasedPage(action, number, context) {
+    context.requestedPage = number;
+    const path = '/home/library';
+    const body = new FormData();
+    const fields = { requestId: String(number), query: '', sort: 'mostRecent', cursor: String(purchasedPageSize * number),
+      page: String(number), limit: String(purchasedPageSize), hideRevealed: 'false', hideExpired: 'false', dateExpires: '' };
+    for (const [name, value] of Object.entries(fields)) body.append('_1_' + name, value);
+    body.append('0', JSON.stringify([{ results: [], pagination: { page: 1, totalPages: 1, totalDocs: 0 }, success: true }, '$K1']));
+    const response = await request(path, { method: 'POST', headers: {
+      Accept: 'text/x-component', 'Next-Action': action, ...routerHeader(),
+    }, body }, context);
+    const destination = new URL(response.url);
+    if (!storefrontOrigins.has(destination.origin) || destination.pathname !== path
+        || response.headers.get('x-action-redirect')) throw new Error('auth');
+    context.phase = 'purchasedWire';
+    if (response.headers.get('x-nextjs-action-not-found') === '1'
+        || !response.headers.get('content-type')?.toLowerCase().startsWith('text/x-component')) failProtocol('flightEnvelope');
+    const payload = window.__humbleLibraryFlight.decode(await window.__humbleLibraryFlight.read(response, context.controller.signal));
+    context.phase = 'purchasedSchema';
+    const page = window.__humbleLibraryPage.decodeChoicePage(payload, number, purchasedPageSize);
+    context.pageRows = payload.results.length;
+    return page;
+  }
+
   async function syncModern(operation) {
     const coordinator = window.__humbleLibrarySync;
     if (!coordinator || typeof coordinator.run !== 'function') throw new Error('protocol');
@@ -274,6 +298,33 @@
         }
       }
     };
+    const warn = async (failure, fallbackPhase) => {
+      if (!failure || typeof failure !== 'object' || reported.has(failure)) return;
+      reported.add(failure);
+      const payload = { kind: 'syncWarning', reason: ['protocol', 'network', 'rateLimited', 'service'].includes(failure.message)
+        ? failure.message : 'service', phase: syncPhases.has(failure.phase) ? failure.phase : fallbackPhase };
+      if (protocolCodes.has(failure.protocolCode)) payload.protocolCode = failure.protocolCode;
+      else if (failure.message === 'protocol') payload.protocolCode = payload.phase === 'keySchema' ? 'detailEntry'
+        : payload.phase === 'purchasedWire' ? 'flightEnvelope' : payload.phase.startsWith('detail') ? 'detailEnvelope' : 'libraryEntry';
+      if (Number.isInteger(failure.httpStatus) && failure.httpStatus >= 100 && failure.httpStatus <= 599) payload.httpStatus = failure.httpStatus;
+      if (['detailPage', 'detailSchema', 'keySchema'].includes(payload.phase)) {
+        for (const name of ['detailComponentsCount', 'completedDetails', 'totalDetails']) {
+          if (Number.isInteger(failure[name]) && failure[name] >= 0 && failure[name] <= 10000) payload[name] = failure[name];
+        }
+      } else if (['purchasedPage', 'purchasedWire', 'purchasedSchema', 'purchasedIdentity', 'purchasedComplete'].includes(payload.phase)
+          && Number.isInteger(failure.requestedPage) && failure.requestedPage >= 1 && failure.requestedPage <= 2000) {
+        payload.requestedPage = failure.requestedPage;
+      }
+      await send(operation.nonce, payload);
+    };
+    const baseBundle = source => {
+      const { item, route } = source;
+      return {
+        id: route.id, title: text(item.title, 1000) || 'Humble Bundle', imageUrl: '',
+        purchasedAt: purchaseMetadata(item.purchasedAt), sourceUrl: new URL(route.path, location.origin).href,
+        ...(source.choice ? { choice: true } : {}), ...(source.month ? { choiceMonth: source.month } : {}),
+      };
+    };
     const adapter = {
       index: signal => execute('libraryPage', signal, async context => {
         const html = await pageText('/home/library', context);
@@ -287,64 +338,68 @@
         await send(operation.nonce, { kind: 'session', authenticated: true });
         return { html, library };
       }),
-      plan: root => {
+      purchasedAction: (root, signal) => execute('actionDiscovery', signal, context => discoverAction(root.html, context, 'filterUserLibrary')),
+      purchasedPage: (action, number, signal) => execute('purchasedPage', signal, context => readPurchasedPage(action, number, context)),
+      warn,
+      plan: (root, purchased) => {
         const sources = new Map();
         for (const item of root.library.bundleItems) {
           const route = bundleRoute(item), previous = sources.get(route.path);
-          sources.set(route.path, { read: true, route, item: { ...item,
+          sources.set(route.path, { read: true, route, indexed: true,
+            choice: previous?.choice || item.choice, month: previous?.month || item.choiceMonth, item: { ...item,
             purchasedAt: purchaseMetadata(previous?.item.purchasedAt) || purchaseMetadata(item.purchasedAt) } });
         }
         const choice = root.library.subscriptionEntitlement;
         if (choice) {
           const route = bundleRoute(choice);
-          if (!sources.has(route.path)) sources.set(route.path, {
-            read: true, route, choice: true, item: { id: choice.id, title: 'Humble Choice' },
-          });
+          const source = sources.get(route.path) ?? { read: true, route, item: { id: choice.id, title: 'Humble Choice' } };
+          source.choice = true;
+          source.currentChoice = true;
+          sources.set(route.path, source);
+        }
+        for (const row of purchased) {
+          const route = bundleRoute({ id: row.parentId });
+          const source = sources.get(route.path) ?? {
+            read: true, route, choice: true, item: { id: row.parentId, title: 'Humble Choice' },
+          };
+          source.choice = true;
+          (source.listedItems ??= new Set()).add(row.id);
+          if (row.month) (source.months ??= new Set()).add(row.month);
+          sources.set(route.path, source);
+        }
+        for (const source of sources.values()) {
+          if (source.months?.size === 1 && !source.month) source.month = source.months.values().next().value;
+          if (!source.indexed && source.month) source.item.title = `Humble Choice — ${source.month}`;
         }
         totalDetails = sources.size;
         return [...sources.values()];
       },
       detail: (source, signal) => execute('detailPage', signal, async context => {
-        const row = source.item, path = source.route.path;
-        const base = { id: source.route.id, title: text(row.title, 1000) || 'Humble Bundle', imageUrl: '',
-          purchasedAt: purchaseMetadata(row.purchasedAt), sourceUrl: new URL(path, location.origin).href };
+        const path = source.route.path, base = baseBundle(source);
         const html = await pageText(path, context);
         context.phase = 'detailSchema';
         const detail = decodeModernDetail(html, context);
         if (detail.accountIdentity !== identity) throw new Error('auth');
-        if (source.choice) {
+        if (source.choice && !source.indexed && !source.month) {
           const titles = [...new Set(detail.parts.map(part => text(part.userLibraryItem.title, 1000).trim()).filter(Boolean))];
           // ProductKeysDownloads renders these titles as h1. Several different
           // child headings do not establish a single purchase-container name.
           if (titles.length === 1) base.title = titles[0];
         }
         context.phase = 'keySchema';
-        const { items } = normalizeDetail(detail, path, base.title);
+        const { items, entries } = normalizeDetail(detail, path, base.title);
+        // Purchased rows discover a route, but only its authenticated parent
+        // document supplies contents. Confirm the discovered child IDs there.
+        if (!source.indexed && !source.currentChoice && source.listedItems
+            && [...source.listedItems].some(id => !entries.has(id))) failProtocol('detailIdentity');
         completedDetails++; context.completedDetails = completedDetails;
         nextEntries.set(source.route.id, { path });
         const detailDate = detail.parts.map(part => purchaseMetadata(part.userLibraryItem.purchasedAt)).find(Boolean);
         return { ...base, purchasedAt: base.purchasedAt || detailDate || null, items };
       }),
       failed: async (source, failure) => {
-        if (failure && typeof failure === 'object' && !reported.has(failure)) {
-          reported.add(failure);
-          const payload = { kind: 'syncWarning', reason: ['protocol', 'network', 'rateLimited', 'service'].includes(failure.message)
-            ? failure.message : 'service', phase: syncPhases.has(failure.phase) ? failure.phase : 'detailPage' };
-          if (protocolCodes.has(failure.protocolCode)) payload.protocolCode = failure.protocolCode;
-          else if (failure.message === 'protocol') payload.protocolCode = payload.phase === 'keySchema' ? 'detailEntry' : 'detailEnvelope';
-          if (Number.isInteger(failure.httpStatus) && failure.httpStatus >= 100 && failure.httpStatus <= 599) payload.httpStatus = failure.httpStatus;
-          if (['detailPage', 'detailSchema', 'keySchema'].includes(payload.phase)) {
-            for (const name of ['detailComponentsCount', 'completedDetails', 'totalDetails']) {
-              if (Number.isInteger(failure[name]) && failure[name] >= 0 && failure[name] <= 10000) payload[name] = failure[name];
-            }
-          }
-          await send(operation.nonce, payload);
-        }
-        const row = source.item, path = source.route.path;
-        return { id: source.route.id,
-          title: text(row.title, 1000) || 'Humble Bundle', imageUrl: '',
-          purchasedAt: purchaseMetadata(row.purchasedAt), sourceUrl: new URL(path, location.origin).href,
-          items: [], detailsFailed: true };
+        await warn(failure, 'detailPage');
+        return { ...baseBundle(source), items: [], detailsFailed: true };
       },
       verify: (root, signal) => execute('libraryPage', signal, async context => {
         const html = await pageText('/home/library', context);
